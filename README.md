@@ -101,5 +101,5 @@
 - 필요한 라이브러리는 `requirements.txt`에 작성되어 있다.
 
 ## 배포(선택)
-- 스트림릿 주소1: https://rul666.streamlit.app/
-- 스트리밋 주소2: https://rul123.streamlit.app/
+- 스트림릿 주소1(현재): https://rul666.streamlit.app/
+- 스트리밋 주소2(고민중인 후보군): https://rul123.streamlit.app/
