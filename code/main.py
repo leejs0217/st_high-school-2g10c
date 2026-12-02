@@ -1,4 +1,5 @@
- import streamlit as st
+ 
+import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
@@ -6,42 +7,33 @@ import plotly.graph_objects as go
 
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-
+from sklearn.metrics import r2_score, mean_absolute_error
 
 # ==========================================
-# 1. 기본 설정
+# 페이지 설정
 # ==========================================
 
 st.set_page_config(
-    page_title="KBO 구단 투수력 분석",
+    page_title="KBO 투수력 회귀분석",
     page_icon="⚾",
     layout="wide"
 )
 
 st.title("⚾ KBO 구단 투수력 분석")
-st.header("팀 평균자책점(ERA)과 승수(W)의 상관관계 분석")
+st.subheader("1군·2군 ERA와 승수의 상관관계 및 회귀분석")
 
 st.write(
-    "2024년부터 2026년까지 KBO 10개 구단의 정규시즌 기록을 활용하여 "
-    "팀 평균자책점과 승수 사이의 관계를 분석합니다."
+    "2024~2026년 KBO 1군 기록과 2026년 퓨처스리그 기록을 "
+    "활용하여 ERA와 승수의 관계를 분석하고, "
+    "선형회귀 모델로 예상 승수를 계산합니다."
 )
 
-st.write(
-    "산점도, 상관계수, 선형 회귀분석을 통해 "
-    "팀 평균자책점으로 구단의 승수를 예측할 수 있는지 알아봅니다."
-)
-
-
 # ==========================================
-# 2. KBO 데이터 직접 입력
+# 1. 1군 데이터
 # ==========================================
-
-# 열 순서: 승수, 무승부, 패수, 팀ERA, 팀명, 연도
 
 records = [
-
-    # 2024년
+    # 2024
     [87, 2, 55, 4.40, "KIA", 2024],
     [78, 2, 64, 4.68, "삼성", 2024],
     [76, 2, 66, 4.63, "LG", 2024],
@@ -53,7 +45,7 @@ records = [
     [61, 2, 81, 5.00, "NC", 2024],
     [58, 0, 86, 5.16, "키움", 2024],
 
-    # 2025년
+    # 2025
     [85, 3, 56, 3.79, "LG", 2025],
     [83, 4, 57, 3.55, "한화", 2025],
     [75, 4, 65, 3.63, "SSG", 2025],
@@ -65,7 +57,7 @@ records = [
     [61, 6, 77, 4.30, "두산", 2025],
     [47, 4, 93, 5.39, "키움", 2025],
 
-    # 2026년
+    # 2026
     [83, 3, 58, 4.31, "삼성", 2026],
     [90, 5, 49, 4.14, "KT", 2026],
     [79, 2, 63, 4.27, "KIA", 2026],
@@ -76,330 +68,291 @@ records = [
     [64, 2, 78, 4.79, "NC", 2026],
     [57, 4, 83, 5.26, "한화", 2026],
     [50, 4, 90, 5.30, "키움", 2026]
-
 ]
 
-columns = [
-    "승수",
-    "무승부",
-    "패수",
-    "팀ERA",
-    "팀명",
-    "연도"
-]
-
-df = pd.DataFrame(records, columns=columns)
-
-# 데이터 형식 확인
-df["승수"] = pd.to_numeric(df["승수"], errors="coerce")
-df["무승부"] = pd.to_numeric(df["무승부"], errors="coerce")
-df["패수"] = pd.to_numeric(df["패수"], errors="coerce")
-df["팀ERA"] = pd.to_numeric(df["팀ERA"], errors="coerce")
-
-df = df.dropna(
-    subset=["승수", "무승부", "패수", "팀ERA", "팀명", "연도"]
+first_df = pd.DataFrame(
+    records,
+    columns=["승수", "무승부", "패수", "ERA", "팀명", "연도"]
 )
 
-df["연도"] = df["연도"].astype(int)
-
-# 데이터 개수 확인
-if len(df) != 30:
-    st.error("데이터 행 수가 올바르지 않습니다.")
-    st.stop()
-
-if df.groupby("연도").size().to_dict() != {
-    2024: 10,
-    2025: 10,
-    2026: 10
-}:
-    st.error("연도별 구단 데이터가 올바르지 않습니다.")
-    st.stop()
-
+first_df["구분"] = "1군"
+first_df["표시명"] = first_df["팀명"] + "1"
 
 # ==========================================
-# 3. 데이터 확인
+# 2. 퓨처스리그 데이터
 # ==========================================
 
-st.divider()
-st.header("1. 데이터 불러오기")
+futures_records = [
+    ["울산웨일즈", 58, 3.81, "남부"],
+    ["NC", 58, 3.98, "남부"],
+    ["KT", 46, 4.70, "남부"],
+    ["롯데", 54, 4.94, "남부"],
+    ["KIA", 43, 5.23, "남부"],
+    ["삼성", 42, 5.76, "남부"],
+    ["상무", 62, 4.23, "북부"],
+    ["한화", 55, 4.37, "북부"],
+    ["LG", 50, 4.66, "북부"],
+    ["두산", 45, 5.31, "북부"],
+    ["SSG", 41, 5.48, "북부"],
+    ["고양", 43, 5.57, "북부"]
+]
 
-st.success("KBO 데이터 30행 × 6열을 불러왔습니다.")
+second_df = pd.DataFrame(
+    futures_records,
+    columns=["팀명", "승수", "ERA", "리그"]
+)
+
+second_df["연도"] = 2026
+second_df["구분"] = "2군"
+second_df["표시명"] = second_df["팀명"] + "2"
+
+# ==========================================
+# 3. 분석 설정
+# ==========================================
+
+st.sidebar.header("📊 분석 설정")
+
+season = st.sidebar.selectbox(
+    "1군 분석 시즌",
+    ["전체 시즌", 2024, 2025, 2026]
+)
+
+if season == "전체 시즌":
+    selected_first = first_df.copy()
+else:
+    selected_first = first_df[
+        first_df["연도"] == season
+    ].copy()
+
+# ==========================================
+# 4. 주요 기록
+# ==========================================
+
+st.header("1. 1군 구단 기록")
+
+c1, c2, c3 = st.columns(3)
+
+c1.metric("분석 기록", f"{len(selected_first)}개")
+c2.metric("평균 ERA", f"{selected_first['ERA'].mean():.2f}")
+c3.metric("평균 승수", f"{selected_first['승수'].mean():.1f}승")
 
 st.dataframe(
-    df.sort_values(["연도", "팀명"]),
+    selected_first[
+        ["표시명", "연도", "ERA", "승수", "무승부", "패수"]
+    ],
     use_container_width=True,
     hide_index=True
 )
 
-st.caption(
-    "자료: KBO 공식 기록실 / 2024~2026년 정규시즌 구단 기록"
-)
-
-
 # ==========================================
-# 4. 시즌 선택
+# 5. 상관관계 그래프 함수
 # ==========================================
 
-st.divider()
-st.header("2. 분석할 시즌 선택")
+def make_correlation_graph(data, title, first_team=False):
 
-selected_year = st.selectbox(
-    "분석 기간을 선택하세요.",
-    ["전체 시즌", 2024, 2025, 2026]
-)
+    fig = go.Figure()
 
-if selected_year == "전체 시즌":
-    data = df.copy()
-else:
-    data = df[df["연도"] == selected_year].copy()
+    if first_team:
+        for year in sorted(data["연도"].unique()):
 
-st.write(f"분석 대상: **{len(data)}개 구단 기록**")
+            part = data[data["연도"] == year]
 
-
-# ==========================================
-# 5. 기초 통계
-# ==========================================
-
-st.divider()
-st.header("3. 기초 통계 분석")
-
-col1, col2, col3 = st.columns(3)
-
-col1.metric(
-    "평균 승수",
-    f"{data['승수'].mean():.1f}승"
-)
-
-col2.metric(
-    "평균 팀 ERA",
-    f"{data['팀ERA'].mean():.2f}"
-)
-
-col3.metric(
-    "분석 데이터",
-    f"{len(data)}개"
-)
-
-
-# ==========================================
-# 6. 상관관계 분석
-# ==========================================
-
-st.divider()
-st.header("4. 상관관계 분석")
-
-correlation = data["팀ERA"].corr(data["승수"])
-
-st.metric(
-    "ERA와 승수의 상관계수",
-    f"{correlation:.3f}"
-)
-
-if abs(correlation) < 0.2:
-    strength = "거의 상관관계가 없습니다."
-elif abs(correlation) < 0.4:
-    strength = "약한 상관관계가 있습니다."
-elif abs(correlation) < 0.6:
-    strength = "중간 정도의 상관관계가 있습니다."
-elif abs(correlation) < 0.8:
-    strength = "비교적 강한 상관관계가 있습니다."
-else:
-    strength = "강한 상관관계가 있습니다."
-
-if correlation < 0:
-    direction = "음의 상관관계"
-elif correlation > 0:
-    direction = "양의 상관관계"
-else:
-    direction = "상관관계가 거의 없는 상태"
-
-st.info(
-    f"분석 결과 {direction}가 나타났으며, "
-    f"{strength}"
-)
-
-st.write(
-    "상관계수가 음수라면 ERA가 낮을수록 승수가 많아지는 "
-    "경향을 의미합니다."
-)
-
-
-# ==========================================
-# 7. 산점도 및 회귀선
-# ==========================================
-
-st.divider()
-st.header("5. 산점도 분석")
-
-st.write(
-    "X축은 팀 평균자책점(ERA), "
-    "Y축은 구단의 승수(W)입니다."
-)
-
-fig = px.scatter(
-    data,
-    x="팀ERA",
-    y="승수",
-    color="연도",
-    hover_name="팀명",
-    hover_data=["무승부", "패수"],
-    labels={
-        "팀ERA": "팀 평균자책점(ERA)",
-        "승수": "승수(W)",
-        "연도": "시즌"
-    },
-    title="KBO 구단의 ERA와 승수 관계"
-)
-
-# 선형 회귀선
-if len(data) >= 2 and data["팀ERA"].nunique() >= 2:
-
-    X_all = data[["팀ERA"]]
-    y_all = data["승수"]
-
-    visual_model = LinearRegression()
-    visual_model.fit(X_all, y_all)
-
-    line_x = np.linspace(
-        data["팀ERA"].min(),
-        data["팀ERA"].max(),
-        100
-    )
-
-    line_y = visual_model.predict(
-        pd.DataFrame({"팀ERA": line_x})
-    )
-
-    fig.add_trace(
-        go.Scatter(
-            x=line_x,
-            y=line_y,
-            mode="lines",
-            name="선형 회귀선",
-            line=dict(width=3, dash="dash")
-        )
-    )
-
-fig.update_layout(
-    template="plotly_white",
-    height=550
-)
-
-st.plotly_chart(
-    fig,
-    use_container_width=True
-)
-
-
-# ==========================================
-# 8. 회귀식
-# ==========================================
-
-st.divider()
-st.header("6. 선형 회귀식")
-
-if len(data) >= 2 and data["팀ERA"].nunique() >= 2:
-
-    slope = visual_model.coef_[0]
-    intercept = visual_model.intercept_
-
-    st.subheader("회귀 분석 결과")
-
-    st.write(
-        f"**승수 = {slope:.3f} × ERA + ({intercept:.3f})**"
-    )
-
-    st.write(
-        f"회귀선의 기울기: {slope:.3f}"
-    )
-
-    if slope < 0:
-        st.write(
-            "ERA가 증가할수록 예측 승수가 감소하는 방향입니다."
-        )
-    elif slope > 0:
-        st.write(
-            "ERA가 증가할수록 예측 승수가 증가하는 방향입니다."
-        )
+            fig.add_trace(go.Scatter(
+                x=part["ERA"],
+                y=part["승수"],
+                mode="markers+text",
+                name=str(year),
+                text=part["표시명"],
+                textposition="top center",
+                marker=dict(size=10),
+            ))
     else:
-        st.write(
-            "ERA와 승수 사이의 선형적인 변화가 거의 없습니다."
+        normal = data[data["팀명"] != "울산웨일즈"]
+        ulsan = data[data["팀명"] == "울산웨일즈"]
+
+        fig.add_trace(go.Scatter(
+            x=normal["ERA"],
+            y=normal["승수"],
+            mode="markers+text",
+            name="2군 구단",
+            text=normal["표시명"],
+            textposition="top center",
+            marker=dict(size=12, color="#FF9933")
+        ))
+
+        fig.add_trace(go.Scatter(
+            x=ulsan["ERA"],
+            y=ulsan["승수"],
+            mode="markers+text",
+            name="울산웨일즈",
+            text=["울산웨일즈2 ★"],
+            textposition="top center",
+            marker=dict(
+                size=22,
+                color="#39FF14",
+                line=dict(color="#168000", width=2)
+            )
+        ))
+
+    corr = data["ERA"].corr(data["승수"])
+
+    if data["ERA"].nunique() > 1:
+        slope, intercept = np.polyfit(
+            data["ERA"],
+            data["승수"],
+            1
         )
 
+        x_line = np.linspace(
+            data["ERA"].min(),
+            data["ERA"].max(),
+            100
+        )
 
-# ==========================================
-# 9. 구단별 비교 그래프
-# ==========================================
+        fig.add_trace(go.Scatter(
+            x=x_line,
+            y=slope * x_line + intercept,
+            mode="lines",
+            name="전체적인 경향",
+            line=dict(dash="dash", color="#55B9FF")
+        ))
 
-st.divider()
-st.header("7. 구단별 기록 비교")
+    fig.update_layout(
+        title=title,
+        xaxis_title="평균자책점(ERA)",
+        yaxis_title="승수(W)",
+        height=520
+    )
 
-fig_era = px.bar(
-    data.sort_values("팀ERA"),
-    x="팀명",
-    y="팀ERA",
-    color="연도",
-    barmode="group",
-    text_auto=".2f",
-    title="구단별 팀 평균자책점 비교",
-    labels={
-        "팀명": "구단",
-        "팀ERA": "팀 평균자책점",
-        "연도": "시즌"
-    }
-)
-
-fig_era.update_layout(
-    template="plotly_white",
-    height=430
-)
-
-st.plotly_chart(
-    fig_era,
-    use_container_width=True
-)
-
-fig_win = px.bar(
-    data.sort_values("승수", ascending=False),
-    x="팀명",
-    y="승수",
-    color="연도",
-    barmode="group",
-    text_auto=True,
-    title="구단별 승수 비교",
-    labels={
-        "팀명": "구단",
-        "승수": "승수",
-        "연도": "시즌"
-    }
-)
-
-fig_win.update_layout(
-    template="plotly_white",
-    height=430
-)
-
-st.plotly_chart(
-    fig_win,
-    use_container_width=True
-)
+    return fig, corr
 
 
 # ==========================================
-# 10. 모델 평가
+# 6. 1군 상관관계
 # ==========================================
 
 st.divider()
-st.header("8. 선형 회귀모델 성능 평가")
+st.header("2. 1군 ERA와 승수의 상관관계")
 
-st.write(
-    "전체 30개 데이터를 학습용 80%, "
-    "테스트용 20%로 분리하여 평가합니다."
+fig1, corr1 = make_correlation_graph(
+    selected_first,
+    "1군 ERA와 승수의 관계",
+    True
 )
 
-if selected_year == "전체 시즌":
+st.plotly_chart(fig1, use_container_width=True)
 
-    X = data[["팀ERA"]]
+st.metric("1군 상관계수", f"{corr1:.3f}")
+
+# ==========================================
+# 7. 2군 상관관계
+# ==========================================
+
+st.divider()
+st.header("3. 퓨처스리그 ERA와 승수의 상관관계")
+
+fig2, corr2 = make_correlation_graph(
+    second_df,
+    "퓨처스리그 ERA와 승수의 관계",
+    False
+)
+
+st.plotly_chart(fig2, use_container_width=True)
+
+st.metric("2군 상관계수", f"{corr2:.3f}")
+
+# ==========================================
+# 8. 통합 비교 그래프
+# ==========================================
+
+st.divider()
+st.header("4. 1군과 2군 통합 비교")
+
+first_2026 = first_df[
+    first_df["연도"] == 2026
+]
+
+fig3 = go.Figure()
+
+fig3.add_trace(go.Scatter(
+    x=first_2026["ERA"],
+    y=first_2026["승수"],
+    mode="markers+text",
+    name="1군",
+    text=first_2026["표시명"],
+    textposition="top center",
+    marker=dict(size=12, color="#2878D0")
+))
+
+normal_second = second_df[
+    second_df["팀명"] != "울산웨일즈"
+]
+
+ulsan = second_df[
+    second_df["팀명"] == "울산웨일즈"
+]
+
+fig3.add_trace(go.Scatter(
+    x=normal_second["ERA"],
+    y=normal_second["승수"],
+    mode="markers+text",
+    name="2군",
+    text=normal_second["표시명"],
+    textposition="bottom center",
+    marker=dict(size=12, color="#FF9933")
+))
+
+fig3.add_trace(go.Scatter(
+    x=ulsan["ERA"],
+    y=ulsan["승수"],
+    mode="markers+text",
+    name="울산웨일즈",
+    text=["울산웨일즈2 ★"],
+    textposition="top center",
+    marker=dict(
+        size=23,
+        color="#39FF14",
+        line=dict(color="#168000", width=2)
+    )
+))
+
+fig3.update_layout(
+    title="2026년 1군·2군 ERA와 승수 비교",
+    xaxis_title="ERA",
+    yaxis_title="승수",
+    height=580
+)
+
+st.plotly_chart(fig3, use_container_width=True)
+
+# ==========================================
+# 9. 회귀분석 모델 및 평가
+# ==========================================
+
+st.divider()
+st.header("5. 심화탐구: 선형회귀 분석")
+
+st.write("""
+상관관계 분석에서 더 나아가 선형회귀 모델을 만듭니다.
+
+데이터를 학습용 80%, 테스트용 20%로 나누고
+학습하지 않은 데이터로 모델의 성능을 확인합니다.
+평가 지표는 R²와 MAE 두 가지만 사용합니다.
+""")
+
+st.subheader("회귀분석 모델 구성")
+
+st.markdown("""
+- 독립변수(X): 팀 평균자책점(ERA)
+- 종속변수(Y): 팀 승수(W)
+- 학습 데이터: 전체 데이터의 80%
+- 테스트 데이터: 전체 데이터의 20%
+- 회귀 방법: 단순 선형회귀
+""")
+
+def train_and_evaluate(data):
+
+    X = data[["ERA"]]
     y = data["승수"]
 
     X_train, X_test, y_train, y_test = train_test_split(
@@ -409,126 +362,274 @@ if selected_year == "전체 시즌":
         random_state=42
     )
 
-    model = LinearRegression()
-    model.fit(X_train, y_train)
+    # 학습용 데이터로 모델 학습
+    evaluation_model = LinearRegression()
+    evaluation_model.fit(X_train, y_train)
 
-    predictions = model.predict(X_test)
+    # 테스트 데이터 예측
+    predictions = evaluation_model.predict(X_test)
 
-    # 기준선 모델
-    baseline = np.full(
-        len(y_test),
-        y_train.mean()
-    )
+    # 평가 지표
+    r2 = r2_score(y_test, predictions)
+    mae = mean_absolute_error(y_test, predictions)
 
-    # 회귀모델 평가
-    mae = mean_absolute_error(
-        y_test,
-        predictions
-    )
+    # 전체 데이터로 최종 예측용 모델 생성
+    final_model = LinearRegression()
+    final_model.fit(X, y)
 
-    rmse = np.sqrt(
-        mean_squared_error(
-            y_test,
-            predictions
-        )
-    )
+    return {
+        "model": final_model,
+        "r2": r2,
+        "mae": mae,
+        "test_size": len(X_test),
+        "train_size": len(X_train),
+        "actual": y_test,
+        "predictions": predictions
+    }
 
-    r2 = r2_score(
-        y_test,
-        predictions
-    )
 
-    # 기준선 평가
-    baseline_mae = mean_absolute_error(
-        y_test,
-        baseline
-    )
-
-    baseline_rmse = np.sqrt(
-        mean_squared_error(
-            y_test,
-            baseline
-        )
-    )
-
-    result_df = pd.DataFrame({
-        "평가 지표": ["MAE", "RMSE"],
-        "기준선 모델": [
-            baseline_mae,
-            baseline_rmse
-        ],
-        "선형 회귀모델": [
-            mae,
-            rmse
-        ]
-    })
-
-    st.subheader("기준선 모델과 회귀모델 비교")
-
-    st.dataframe(
-        result_df.round(3),
-        use_container_width=True,
-        hide_index=True
-    )
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("MAE", f"{mae:.2f}승")
-    c2.metric("RMSE", f"{rmse:.2f}승")
-    c3.metric("R²", f"{r2:.3f}")
-
-    st.subheader("테스트 데이터 예측 결과")
-
-    prediction_df = pd.DataFrame({
-        "실제 승수": y_test.to_numpy(),
-        "예측 승수": np.round(predictions, 2),
-        "예측 오차": np.round(
-            y_test.to_numpy() - predictions,
-            2
-        )
-    })
-
-    st.dataframe(
-        prediction_df.reset_index(drop=True),
-        use_container_width=True,
-        hide_index=True
-    )
-
-else:
-
-    st.info(
-        "시즌별 데이터는 10개로 표본이 적기 때문에 "
-        "모델 성능 평가는 전체 시즌을 선택했을 때만 진행합니다."
-    )
-
+first_result = train_and_evaluate(first_df)
+second_result = train_and_evaluate(second_df)
 
 # ==========================================
-# 11. 분석의 한계
+# 10. 1군 모델 평가
+# ==========================================
+
+st.subheader("① 1군 회귀모델 평가")
+
+col1, col2, col3 = st.columns(3)
+
+col1.metric(
+    "R² 결정계수",
+    f"{first_result['r2']:.3f}"
+)
+
+col2.metric(
+    "MAE 평균절대오차",
+    f"{first_result['mae']:.2f}승"
+)
+
+col3.metric(
+    "테스트 데이터",
+    f"{first_result['test_size']}개"
+)
+
+st.write(
+    f"학습 데이터 {first_result['train_size']}개 / "
+    f"테스트 데이터 {first_result['test_size']}개"
+)
+
+# ==========================================
+# 11. 2군 모델 평가
+# ==========================================
+
+st.subheader("② 2군 회귀모델 평가")
+
+col1, col2, col3 = st.columns(3)
+
+col1.metric(
+    "R² 결정계수",
+    f"{second_result['r2']:.3f}"
+)
+
+col2.metric(
+    "MAE 평균절대오차",
+    f"{second_result['mae']:.2f}승"
+)
+
+col3.metric(
+    "테스트 데이터",
+    f"{second_result['test_size']}개"
+)
+
+st.write(
+    f"학습 데이터 {second_result['train_size']}개 / "
+    f"테스트 데이터 {second_result['test_size']}개"
+)
+
+st.warning(
+    "2군은 데이터가 12개로 적어 테스트 데이터도 3개뿐입니다. "
+    "따라서 R²와 MAE가 일부 구단 기록에 크게 영향을 받을 수 있습니다."
+)
+
+# ==========================================
+# 12. 회귀모델 예측 결과 시각화
+# ==========================================
+
+st.subheader("③ 실제 승수와 예측 승수 비교")
+
+evaluation_choice = st.selectbox(
+    "평가할 모델",
+    ["1군", "2군"]
+)
+
+if evaluation_choice == "1군":
+    result = first_result
+else:
+    result = second_result
+
+prediction_df = pd.DataFrame({
+    "실제 승수": result["actual"].values,
+    "예측 승수": result["predictions"]
+})
+
+fig4 = px.scatter(
+    prediction_df,
+    x="실제 승수",
+    y="예측 승수",
+    title=f"{evaluation_choice} 실제 승수와 예측 승수 비교"
+)
+
+minimum = min(
+    prediction_df["실제 승수"].min(),
+    prediction_df["예측 승수"].min()
+)
+
+maximum = max(
+    prediction_df["실제 승수"].max(),
+    prediction_df["예측 승수"].max()
+)
+
+fig4.add_trace(go.Scatter(
+    x=[minimum, maximum],
+    y=[minimum, maximum],
+    mode="lines",
+    name="실제값과 예측값이 같은 선",
+    line=dict(dash="dash")
+))
+
+fig4.update_layout(height=450)
+
+st.plotly_chart(fig4, use_container_width=True)
+
+# ==========================================
+# 13. 직접 승수 예측하기
 # ==========================================
 
 st.divider()
-st.header("9. 분석의 한계")
+st.header("6. ERA를 이용한 승수 예측 프로그램")
 
-st.markdown("""
-1. 분석에 사용한 데이터는 총 30개로 표본 수가 많지 않습니다.
+st.write(
+    "팀의 평균자책점(ERA)을 입력하면 회귀모델이 "
+    "예상 승수를 계산합니다."
+)
 
-2. 승수는 팀 평균자책점뿐만 아니라 타선의 득점 지원,
-   수비력, 불펜 운영 등 다양한 요인의 영향을 받습니다.
+model_choice = st.radio(
+    "사용할 회귀모델 선택",
+    ["1군 모델", "2군 모델"],
+    horizontal=True
+)
 
-3. 상관관계가 나타난다고 해서 평균자책점이 승수 변화의
-   직접적인 원인이라고 단정할 수는 없습니다.
+if model_choice == "1군 모델":
+    selected_model = first_result["model"]
+    data_min = first_df["ERA"].min()
+    data_max = first_df["ERA"].max()
+else:
+    selected_model = second_result["model"]
+    data_min = second_df["ERA"].min()
+    data_max = second_df["ERA"].max()
 
-4. 학습 데이터와 테스트 데이터의 분할에 따라
-   모델의 평가 결과가 달라질 수 있습니다.
+era_input = st.number_input(
+    "예상 ERA 입력",
+    min_value=0.0,
+    max_value=15.0,
+    value=3.81,
+    step=0.01,
+    format="%.2f"
+)
+
+if st.button("예상 승수 계산하기", type="primary"):
+
+    predicted_wins = selected_model.predict(
+        pd.DataFrame({"ERA": [era_input]})
+    )[0]
+
+    st.subheader("예측 결과")
+
+    st.metric(
+        "예상 승수",
+        f"{predicted_wins:.1f}승"
+    )
+
+    if data_min <= era_input <= data_max:
+        st.success(
+            "입력한 ERA는 모델이 학습한 데이터의 범위 안에 있습니다."
+        )
+    else:
+        st.warning(
+            "입력한 ERA가 학습 데이터 범위를 벗어났습니다. "
+            "따라서 외삽에 해당하며 예측 결과의 신뢰도가 낮을 수 있습니다."
+        )
+
+# ==========================================
+# 14. 울산웨일즈 특별 예측
+# ==========================================
+
+st.divider()
+st.header("7. 특별 심화탐구: 울산웨일즈의 1군 생존 가능성")
+
+st.write("""
+퓨처스리그 ERA 1위 울산웨일즈의 ERA 3.81을
+1군 회귀모델에 입력하여 예상 승수를 계산합니다.
 """)
 
+ulsan_era = 3.81
+
+ulsan_prediction = first_result["model"].predict(
+    pd.DataFrame({"ERA": [ulsan_era]})
+)[0]
+
+kbo_average = first_df[
+    first_df["연도"] == 2026
+]["ERA"].mean()
+
+col1, col2, col3 = st.columns(3)
+
+col1.metric("울산웨일즈 ERA", "3.81")
+col2.metric("2026년 1군 평균 ERA", f"{kbo_average:.2f}")
+col3.metric("1군 모델 예상 승수", f"{ulsan_prediction:.1f}승")
+
+if ulsan_era < first_df["ERA"].min():
+    st.warning(
+        "울산웨일즈의 ERA는 1군 학습 데이터의 최솟값보다 낮습니다. "
+        "이번 승수 예측은 학습 범위 밖의 외삽이므로 "
+        "참고용으로만 해석해야 합니다."
+    )
+
+st.subheader("울산웨일즈 분석 질문")
+
+question = st.text_input(
+    "탐구 질문",
+    value="퓨처스리그 ERA 1위 울산웨일즈는 과연 1군에서도 생존할 수 있을까?"
+)
+
+st.write("**분석 결과를 해석할 때 생각해 볼 점**")
+
+st.markdown("""
+1. 울산웨일즈의 ERA는 1군 구단과 비교했을 때 어느 정도 수준인가?
+2. 1군 회귀모델로 계산한 예상 승수는 어느 정도인가?
+3. 실제 퓨처스리그 승수와 1군 모델의 예상 승수에는 어떤 차이가 있는가?
+4. 1군과 2군의 경기 수준 차이가 예측 결과에 영향을 줄 수 있는가?
+""")
+
+# ==========================================
+# 15. 분석의 한계
+# ==========================================
+
 st.divider()
+st.header("8. 분석의 한계")
+
+st.write("""
+1. 1군과 퓨처스리그의 경기 수준과 상대 타자의 수준은 다르다.
+2. 2군 데이터는 12개 구단뿐이므로 모델 평가 결과가 불안정할 수 있다.
+3. ERA 하나만으로 승수를 정확하게 예측하기 어렵다.
+4. 타격, 수비, 선수층 등 다른 요인은 모델에 반영되지 않았다.
+5. 울산웨일즈의 1군 예상 승수는 실제 1군 성적이 아닌 가상 비교 결과다.
+6. 울산웨일즈의 ERA는 1군 학습 데이터 범위 밖이므로 외삽의 한계가 있다.
+""")
 
 st.caption(
-    "자료 출처: KBO 공식 기록실 | "
-    "분석 대상: 2024~2026년 정규시즌"
+    "자료: 제공된 2024~2026년 KBO 구단 기록 및 "
+    "2026년 퓨처스리그 구단 기록"
 )
 
-st.caption(
-    "본 분석은 교육용 데이터 분석 프로젝트입니다."
-)
