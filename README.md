@@ -80,6 +80,4 @@ ABS 도입 이후 KBO 1군·퓨처스리그 구단의 평균자책점(ERA)과 �
 - code/main.py 실행
 - 필요한 라이브러리는 requirements.txt에 작성되어 있다.
 ## 배포(선택)
-- 스트림릿 주소1(현재): https://rul666.streamlit.app/
-- 스트리밋 주소2(고민중인 후보군): https://rul123.streamlit.app/
-- 스트리밋 주소3(유력하게 고민중인 후보군): (https://rul99999.streamlit.app/)
+- 스트림릿 주소1(현재): (https://rul99999.streamlit.app/)
