@@ -103,3 +103,4 @@
 ## 배포(선택)
 - 스트림릿 주소1(현재): https://rul666.streamlit.app/
 - 스트리밋 주소2(고민중인 후보군): https://rul123.streamlit.app/
+- 스트리밋 주소3(유력하게 고민중인 후보군): https://rul7777777.streamlit.app/
